@@ -24,11 +24,22 @@ from typing import Optional
 
 
 class Status(str, Enum):
+    # Video-level states
     DISCOVERED = "discovered"
     DOWNLOADING = "downloading"
     DOWNLOADED = "downloaded"
-    TRANSCRIBING = "transcribing"
+    SPLITTING = "splitting"       # ffmpeg extracting + chunking audio
+    SPLIT = "split"               # chunk rows exist; chunks transcribe independently
+    MERGING = "merging"           # all chunks done; merging into final transcript
     COMPLETED = "completed"
+
+    # Chunk-level pending state — chunks reuse the same status vocabulary
+    # from PENDING (instead of DISCOVERED) so video and chunk reads
+    # never cross-contaminate even though they share the enum.
+    PENDING = "pending"
+    TRANSCRIBING = "transcribing"
+
+    # Shared failure states (used by both videos and chunks)
     FAILED_RETRYABLE = "failed_retryable"
     FAILED_PERMANENT = "failed_permanent"
 

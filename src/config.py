@@ -46,11 +46,14 @@ class Config:
     db_path: Path
     download_dir: Path
     transcript_dir: Path
+    audio_chunk_dir: Path
     log_dir: Path
 
     # --- Operational knobs ---
     max_retries: int
     poll_minutes: int
+    max_age_days: int                # Discovery cutoff: ignore videos older than this
+    chunk_seconds: int               # Audio chunk length for transcription (default 600 = 10 min)
 
     # --- Logging ---
     log_format: str  # 'console' or 'json'
@@ -74,7 +77,7 @@ class Config:
 
         Called once at startup. Idempotent — safe to call from tests too.
         """
-        for d in (self.download_dir, self.transcript_dir, self.log_dir):
+        for d in (self.download_dir, self.transcript_dir, self.audio_chunk_dir, self.log_dir):
             d.mkdir(parents=True, exist_ok=True)
         # Parent of the SQLite file
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -90,9 +93,12 @@ def load_config() -> Config:
         db_path=_env_path("MI_DB_PATH", "data/videos.db"),
         download_dir=_env_path("MI_DOWNLOAD_DIR", "data/downloads"),
         transcript_dir=_env_path("MI_TRANSCRIPT_DIR", "data/transcripts"),
+        audio_chunk_dir=_env_path("MI_AUDIO_CHUNK_DIR", "data/audio_chunks"),
         log_dir=_env_path("MI_LOG_DIR", "data/logs"),
         max_retries=_env_int("MI_MAX_RETRIES", 5),
         poll_minutes=_env_int("MI_POLL_MINUTES", 60),
+        max_age_days=_env_int("MI_MAX_AGE_DAYS", 30),
+        chunk_seconds=_env_int("MI_CHUNK_SECONDS", 600),
         log_format=os.environ.get("MI_LOG_FORMAT", "console"),
         log_level=os.environ.get("MI_LOG_LEVEL", "INFO"),
         transcriber=os.environ.get("MI_TRANSCRIBER", "whisper_api"),

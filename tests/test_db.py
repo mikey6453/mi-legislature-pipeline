@@ -60,13 +60,79 @@ def test_mark_downloaded_advances_state(db: Database, tmp_path: Path) -> None:
     assert db.counts_by_status() == {Status.DOWNLOADED.value: 1}
 
 
-def test_full_happy_path(db: Database, tmp_path: Path) -> None:
+def test_full_happy_path_with_chunked_transcription(db: Database, tmp_path: Path) -> None:
+    """End-to-end exercise of every state in the chunked-transcription flow."""
+    db.upsert_discovered([make_record()])
+
+    # discovered -> downloading -> downloaded
+    [d] = db.claim_for_download(limit=10)
+    db.mark_downloaded(d["id"], tmp_path / "v.mp4")
+    assert db.counts_by_status() == {Status.DOWNLOADED.value: 1}
+
+    # downloaded -> splitting -> split (with 3 chunks inserted atomically)
+    [s] = db.claim_for_split(limit=10)
+    chunks = [
+        {"chunk_index": i, "start_seconds": i * 600, "end_seconds": (i + 1) * 600,
+         "audio_path": tmp_path / f"chunk_{i:03d}.m4a"}
+        for i in range(3)
+    ]
+    db.insert_chunks_and_mark_split(s["id"], chunks)
+    assert db.counts_by_status() == {Status.SPLIT.value: 1}
+    rows = db.list_chunks_for_video(s["id"])
+    assert len(rows) == 3
+    assert all(r["status"] == Status.PENDING.value for r in rows)
+
+    # Cannot merge yet — chunks still PENDING
+    assert db.claim_for_merge(limit=10) == []
+
+    # Claim chunks for transcription one at a time, mark each completed
+    for _ in range(3):
+        [c] = db.claim_chunks_for_transcription(limit=1)
+        db.mark_chunk_transcribed(c["id"], f"transcript text for chunk {c['chunk_index']}")
+
+    # All chunks completed -> video is now mergeable
+    [m] = db.claim_for_merge(limit=10)
+    assert m["status"] == Status.MERGING.value
+
+    # Merge writes final transcript path and advances to COMPLETED
+    db.mark_video_completed(m["id"], tmp_path / "v_transcript.json")
+    assert db.counts_by_status() == {Status.COMPLETED.value: 1}
+
+
+def test_split_is_atomic_chunks_only_visible_when_video_advances(db: Database, tmp_path: Path) -> None:
+    """Crashing between chunk insert and video advance should be safe:
+    insert_chunks_and_mark_split is a single transaction. We assert the
+    happy path; the rollback-on-error path is exercised by the
+    insert-then-bad-status assertion below.
+    """
     db.upsert_discovered([make_record()])
     [d] = db.claim_for_download(limit=10)
     db.mark_downloaded(d["id"], tmp_path / "v.mp4")
-    [t] = db.claim_for_transcription(limit=10)
-    db.mark_transcribed(t["id"], tmp_path / "v.json")
-    assert db.counts_by_status() == {Status.COMPLETED.value: 1}
+    [s] = db.claim_for_split(limit=10)
+    chunks = [{"chunk_index": 0, "start_seconds": 0, "end_seconds": 600,
+               "audio_path": tmp_path / "chunk.m4a"}]
+    db.insert_chunks_and_mark_split(s["id"], chunks)
+
+    # A second invocation against the now-SPLIT video must raise
+    # (the optimistic lock catches it).
+    with pytest.raises(RuntimeError, match="expected SPLITTING"):
+        db.insert_chunks_and_mark_split(s["id"], chunks)
+
+
+def test_chunk_failure_increments_retry_count(db: Database, tmp_path: Path) -> None:
+    db.upsert_discovered([make_record()])
+    [d] = db.claim_for_download(limit=10)
+    db.mark_downloaded(d["id"], tmp_path / "v.mp4")
+    [s] = db.claim_for_split(limit=10)
+    db.insert_chunks_and_mark_split(s["id"], [
+        {"chunk_index": 0, "start_seconds": 0, "end_seconds": 600,
+         "audio_path": tmp_path / "c.m4a"},
+    ])
+    [c] = db.claim_chunks_for_transcription(limit=1)
+    new = db.mark_chunk_failure(c["id"], error="429 rate limit", max_retries=3, backoff_seconds=120)
+    assert new == Status.FAILED_RETRYABLE
+    # Re-claim returns nothing until next_attempt_at passes
+    assert db.claim_chunks_for_transcription(limit=10) == []
 
 
 def test_failure_increments_retry_count_and_schedules_next_attempt(db: Database) -> None:

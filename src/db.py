@@ -62,12 +62,35 @@ CREATE INDEX IF NOT EXISTS idx_videos_status_next_attempt
 
 CREATE INDEX IF NOT EXISTS idx_videos_source_published
     ON videos (source, published_at DESC);
-"""
 
-# Statuses that mean "a previous run was working on this row and didn't
-# finish." Reconciliation at startup demotes these back to the prior
-# stable state so the next run picks them up.
-TRANSIENT_STATUSES = (Status.DOWNLOADING.value, Status.TRANSCRIBING.value)
+-- Chunk-level table for resumable transcription. One row per ~10 minutes
+-- of audio per video. Same state-machine pattern as videos.
+CREATE TABLE IF NOT EXISTS transcript_chunks (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    video_id        INTEGER NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+    chunk_index     INTEGER NOT NULL,
+    start_seconds   INTEGER NOT NULL,
+    end_seconds     INTEGER NOT NULL,
+    audio_path      TEXT    NOT NULL,
+    transcript_text TEXT,
+
+    status          TEXT    NOT NULL DEFAULT 'pending',
+    retry_count     INTEGER NOT NULL DEFAULT 0,
+    last_error      TEXT,
+    next_attempt_at TEXT,
+
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now')),
+    updated_at      TEXT    NOT NULL DEFAULT (datetime('now')),
+
+    UNIQUE (video_id, chunk_index)
+);
+
+CREATE INDEX IF NOT EXISTS idx_chunks_status_next_attempt
+    ON transcript_chunks (status, next_attempt_at);
+
+CREATE INDEX IF NOT EXISTS idx_chunks_video_status
+    ON transcript_chunks (video_id, status);
+"""
 
 
 class Database:
@@ -179,12 +202,95 @@ class Database:
             limit=limit,
         )
 
-    def claim_for_transcription(self, limit: int) -> List[sqlite3.Row]:
+    def claim_for_split(self, limit: int) -> List[sqlite3.Row]:
+        """Claim videos ready to have their audio extracted and chunked."""
         return self._claim(
             from_statuses=(Status.DOWNLOADED.value,),
-            to_status=Status.TRANSCRIBING.value,
+            to_status=Status.SPLITTING.value,
             limit=limit,
         )
+
+    def claim_for_merge(self, limit: int) -> List[sqlite3.Row]:
+        """Claim videos whose chunks are ALL completed; ready to merge.
+
+        Note this is NOT a plain status check — we also require every chunk
+        for the video to be in `completed`. A video in SPLIT with even one
+        chunk still in PENDING/TRANSCRIBING/failed is not yet mergeable.
+        """
+        now_iso = _utcnow_iso()
+        with self.connect() as conn:
+            candidates = conn.execute(
+                """
+                SELECT v.* FROM videos v
+                WHERE v.status = ?
+                  AND (v.next_attempt_at IS NULL OR v.next_attempt_at <= ?)
+                  AND NOT EXISTS (
+                        SELECT 1 FROM transcript_chunks c
+                        WHERE c.video_id = v.id AND c.status != ?
+                  )
+                  AND EXISTS (
+                        SELECT 1 FROM transcript_chunks c WHERE c.video_id = v.id
+                  )
+                ORDER BY v.id ASC
+                LIMIT ?
+                """,
+                (Status.SPLIT.value, now_iso, Status.COMPLETED.value, limit),
+            ).fetchall()
+
+            claimed: List[sqlite3.Row] = []
+            for row in candidates:
+                cur = conn.execute(
+                    """
+                    UPDATE videos
+                       SET status = ?, updated_at = datetime('now')
+                     WHERE id = ? AND status = ?
+                    """,
+                    (Status.MERGING.value, row["id"], Status.SPLIT.value),
+                )
+                if cur.rowcount == 1:
+                    fresh = conn.execute(
+                        "SELECT * FROM videos WHERE id = ?", (row["id"],)
+                    ).fetchone()
+                    claimed.append(fresh)
+            return claimed
+
+    def claim_chunks_for_transcription(self, limit: int) -> List[sqlite3.Row]:
+        """Claim chunks (across all videos) ready for transcription.
+
+        Interleaves chunks from different videos so a single big video
+        doesn't starve smaller ones. Order by (video_id, chunk_index)
+        keeps transcripts roughly in order within a video for easier
+        log-scanning during incidents.
+        """
+        now_iso = _utcnow_iso()
+        with self.connect() as conn:
+            candidates = conn.execute(
+                f"""
+                SELECT * FROM transcript_chunks
+                WHERE status IN (?, ?)
+                  AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
+                ORDER BY video_id ASC, chunk_index ASC
+                LIMIT ?
+                """,
+                (Status.PENDING.value, Status.FAILED_RETRYABLE.value, now_iso, limit),
+            ).fetchall()
+
+            claimed: List[sqlite3.Row] = []
+            for row in candidates:
+                cur = conn.execute(
+                    """
+                    UPDATE transcript_chunks
+                       SET status = ?, updated_at = datetime('now')
+                     WHERE id = ? AND status = ?
+                    """,
+                    (Status.TRANSCRIBING.value, row["id"], row["status"]),
+                )
+                if cur.rowcount == 1:
+                    fresh = conn.execute(
+                        "SELECT * FROM transcript_chunks WHERE id = ?", (row["id"],)
+                    ).fetchone()
+                    claimed.append(fresh)
+            return claimed
 
     def _claim(
         self,
@@ -236,10 +342,123 @@ class Database:
             set_clauses={"download_path": str(download_path), "last_error": None},
         )
 
-    def mark_transcribed(self, video_id: int, transcript_path: Path) -> None:
+    def insert_chunks_and_mark_split(
+        self,
+        video_id: int,
+        chunks: Sequence[dict],
+    ) -> None:
+        """Atomically insert chunk rows AND advance the video from SPLITTING
+        to SPLIT. Both happen in one transaction so a crash mid-write either
+        leaves the video in SPLITTING (recover_stuck will retry) or fully
+        in SPLIT with all chunks present. No partial-chunks-then-advanced.
+
+        `chunks` is a list of dicts with keys:
+            chunk_index, start_seconds, end_seconds, audio_path
+        Re-insertion is safe — UNIQUE(video_id, chunk_index) + ON CONFLICT
+        DO NOTHING means a re-run after partial insert just fills in gaps.
+        """
+        with self.connect() as conn:
+            conn.executemany(
+                """
+                INSERT INTO transcript_chunks
+                    (video_id, chunk_index, start_seconds, end_seconds, audio_path)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(video_id, chunk_index) DO NOTHING
+                """,
+                [
+                    (video_id, c["chunk_index"], c["start_seconds"], c["end_seconds"], str(c["audio_path"]))
+                    for c in chunks
+                ],
+            )
+            cur = conn.execute(
+                """
+                UPDATE videos
+                   SET status = ?, updated_at = datetime('now'), last_error = NULL
+                 WHERE id = ? AND status = ?
+                """,
+                (Status.SPLIT.value, video_id, Status.SPLITTING.value),
+            )
+            if cur.rowcount != 1:
+                current = conn.execute(
+                    "SELECT status FROM videos WHERE id = ?", (video_id,)
+                ).fetchone()
+                actual = current["status"] if current else "<missing>"
+                raise RuntimeError(
+                    f"insert_chunks_and_mark_split: video {video_id} expected "
+                    f"SPLITTING, found {actual}"
+                )
+
+    def mark_chunk_transcribed(self, chunk_id: int, transcript_text: str) -> None:
+        with self.connect() as conn:
+            cur = conn.execute(
+                """
+                UPDATE transcript_chunks
+                   SET status = ?, transcript_text = ?, last_error = NULL,
+                       updated_at = datetime('now')
+                 WHERE id = ? AND status = ?
+                """,
+                (Status.COMPLETED.value, transcript_text, chunk_id, Status.TRANSCRIBING.value),
+            )
+            if cur.rowcount != 1:
+                raise RuntimeError(f"chunk {chunk_id} not in TRANSCRIBING")
+
+    def mark_chunk_failure(
+        self,
+        chunk_id: int,
+        error: str,
+        max_retries: int,
+        backoff_seconds: int,
+    ) -> Status:
+        """Same pattern as mark_failure but for a chunk row."""
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT retry_count FROM transcript_chunks WHERE id = ?", (chunk_id,)
+            ).fetchone()
+            if row is None:
+                raise LookupError(f"chunk {chunk_id} not found")
+            new_retry_count = row["retry_count"] + 1
+            if new_retry_count >= max_retries:
+                new_status = Status.FAILED_PERMANENT
+                next_attempt_at: Optional[str] = None
+            else:
+                new_status = Status.FAILED_RETRYABLE
+                next_attempt_at = (
+                    datetime.now(timezone.utc) + timedelta(seconds=backoff_seconds)
+                ).isoformat()
+            conn.execute(
+                """
+                UPDATE transcript_chunks
+                   SET status = ?, retry_count = ?, last_error = ?,
+                       next_attempt_at = ?, updated_at = datetime('now')
+                 WHERE id = ? AND status = ?
+                """,
+                (
+                    new_status.value,
+                    new_retry_count,
+                    error[:2000],
+                    next_attempt_at,
+                    chunk_id,
+                    Status.TRANSCRIBING.value,
+                ),
+            )
+            return new_status
+
+    def list_chunks_for_video(self, video_id: int) -> List[sqlite3.Row]:
+        with self.connect() as conn:
+            return conn.execute(
+                """
+                SELECT * FROM transcript_chunks
+                WHERE video_id = ?
+                ORDER BY chunk_index ASC
+                """,
+                (video_id,),
+            ).fetchall()
+
+    def mark_video_completed(self, video_id: int, transcript_path: Path) -> None:
+        """Final transition after the merge step writes the joined transcript."""
         self._transition(
             video_id=video_id,
-            expected_status=Status.TRANSCRIBING,
+            expected_status=Status.MERGING,
             new_status=Status.COMPLETED,
             set_clauses={
                 "transcript_path": str(transcript_path),
@@ -334,34 +553,49 @@ class Database:
     # ------------------------------------------------------------------
 
     def recover_stuck(self, older_than_minutes: int = 60) -> int:
-        """Demote rows stuck in transient states (DOWNLOADING/TRANSCRIBING)
-        whose updated_at is older than `older_than_minutes`. Returns count.
+        """Demote rows stuck in transient states whose updated_at is older
+        than `older_than_minutes`. Returns total rows recovered.
 
-        Called at startup. The assumption: if a row has been DOWNLOADING
-        for more than an hour with no updated_at refresh, the process
-        that claimed it died. Reset it so the next run picks it up.
+        Called at startup. The assumption: if a row has been in a transient
+        state with no updated_at refresh for that long, the process that
+        claimed it died. Reset it so the next run picks it up.
+
+        Demotions (videos):
+            DOWNLOADING -> DISCOVERED
+            SPLITTING   -> DOWNLOADED
+            MERGING     -> SPLIT
+
+        Demotions (chunks):
+            TRANSCRIBING -> PENDING
         """
         threshold = datetime.now(timezone.utc) - timedelta(minutes=older_than_minutes)
         threshold_iso = threshold.isoformat()
+        total = 0
         with self.connect() as conn:
-            # DOWNLOADING -> DISCOVERED, TRANSCRIBING -> DOWNLOADED
-            cur1 = conn.execute(
+            for from_status, to_status in [
+                (Status.DOWNLOADING.value, Status.DISCOVERED.value),
+                (Status.SPLITTING.value, Status.DOWNLOADED.value),
+                (Status.MERGING.value, Status.SPLIT.value),
+            ]:
+                cur = conn.execute(
+                    """
+                    UPDATE videos
+                       SET status = ?, updated_at = datetime('now')
+                     WHERE status = ? AND updated_at < ?
+                    """,
+                    (to_status, from_status, threshold_iso),
+                )
+                total += cur.rowcount
+            cur = conn.execute(
                 """
-                UPDATE videos
+                UPDATE transcript_chunks
                    SET status = ?, updated_at = datetime('now')
                  WHERE status = ? AND updated_at < ?
                 """,
-                (Status.DISCOVERED.value, Status.DOWNLOADING.value, threshold_iso),
+                (Status.PENDING.value, Status.TRANSCRIBING.value, threshold_iso),
             )
-            cur2 = conn.execute(
-                """
-                UPDATE videos
-                   SET status = ?, updated_at = datetime('now')
-                 WHERE status = ? AND updated_at < ?
-                """,
-                (Status.DOWNLOADED.value, Status.TRANSCRIBING.value, threshold_iso),
-            )
-            return cur1.rowcount + cur2.rowcount
+            total += cur.rowcount
+            return total
 
     # ------------------------------------------------------------------
     # Read helpers (used by future frontend and by manual ops)
