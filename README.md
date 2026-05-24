@@ -18,10 +18,13 @@ the same result as running it once.
 | Source | Page type | Scraper |
 |---|---|---|
 | Michigan House | Server-rendered HTML | `requests + BeautifulSoup` |
-| Michigan Senate (Castus) | JS SPA over private AWS endpoints | Headless `playwright` |
+| Michigan Senate (Castus) | JS SPA over public JSON endpoints | `requests` |
 
-Rule: scrape at the most stable contract the vendor exposes. HTML for the
-House, rendered DOM for the Senate. We don't reverse-engineer private APIs.
+Both scrapers use plain HTTP. The Senate page is a SPA, but the
+"Share → Download" button calls a public JSON endpoint we reproduce
+directly (no browser needed). See [docs/vendor_apis.md](docs/vendor_apis.md)
+for the reverse-engineered call sequences. Playwright lives only in
+`scripts/` as an investigation tool, not as a runtime dependency.
 
 ## Status state machine
 
@@ -79,7 +82,6 @@ tests/
 py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-playwright install chromium
 
 # One-off run
 py -3 -m src.main run-once
