@@ -1,0 +1,30 @@
+# --- Scraping ---
+requests==2.32.3          # HTTP client; stable, ubiquitous, well-understood
+beautifulsoup4==4.12.3    # HTML parsing for the House static page
+lxml==5.3.0               # Faster parser backend for BeautifulSoup
+
+# --- Senate SPA scraping ---
+# Playwright is required only for the Senate scraper because the Castus
+# vendor exposes no public catalog API and the page is a client-rendered SPA.
+# The browsers are installed via `playwright install chromium`.
+playwright==1.48.0
+
+# --- Resilience ---
+tenacity==9.0.0           # Declarative retry/backoff; replaces hand-rolled loops
+
+# --- Scheduling ---
+# APScheduler keeps scheduling in-process so the whole system is one binary.
+# Cron is a valid alternative and we keep the scheduler optional.
+APScheduler==3.10.4
+
+# --- Transcription ---
+# The transcriber abstracts the provider; we ship two backends and switch by config.
+openai==1.54.3            # Whisper API (cloud)
+# Local Whisper is optional; install separately via `pip install openai-whisper`
+# to avoid pulling torch into the default install.
+
+# --- Logging ---
+structlog==24.4.0         # Structured logs (JSON in prod, pretty in dev)
+
+# --- Dev / test ---
+pytest==8.3.3

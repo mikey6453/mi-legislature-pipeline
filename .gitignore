@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Project data — never commit downloads, transcripts, DB, or logs
+data/downloads/
+data/transcripts/
+data/logs/
+data/*.db
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm
+
+# Local config
+.env
+.env.local
+
+# IDE
+.idea/
+.vscode/
+*.swp
+.DS_Store
