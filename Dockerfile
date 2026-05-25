@@ -47,7 +47,22 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends \
         ffmpeg \
         ca-certificates \
+        curl \
  && rm -rf /var/lib/apt/lists/*
+
+# --- Vendor-misconfigured TLS workaround ---
+# `house.mi.gov` serves its leaf cert WITHOUT the intermediate
+# (DigiCert Global G2 TLS RSA SHA256 2020 CA1). Browsers paper over
+# this via AIA fetching; Python's stdlib `ssl` does not. We bundle
+# the intermediate explicitly so chain verification succeeds.
+#
+# When onboarding a new state, if the same class of bug appears,
+# add that intermediate here. This is a workaround for vendor bugs,
+# not an architectural pattern we want to scale beyond a small list.
+RUN curl -fsSL -o /usr/local/share/ca-certificates/DigiCertGlobalG2TLSRSASHA2562020CA1.crt \
+        https://cacerts.digicert.com/DigiCertGlobalG2TLSRSASHA2562020CA1-1.crt.pem \
+ && update-ca-certificates \
+ && rm /usr/bin/curl  # curl was only needed to fetch the cert at build time
 
 WORKDIR /app
 

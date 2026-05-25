@@ -127,7 +127,13 @@ class Pipeline:
     # ------------------------------------------------------------------
 
     def download_batch(self, *, limit: int = 5) -> Dict[str, int]:
-        """DISCOVERED/FAILED_RETRYABLE -> DOWNLOADING -> DOWNLOADED."""
+        """DISCOVERED/FAILED_RETRYABLE -> DOWNLOADING -> DOWNLOADED.
+
+        Stores the RELATIVE download path in the DB (e.g. "house/foo.mp4")
+        so the same DB works across hosts and containers. The absolute
+        path is reconstructed at use time by joining with the configured
+        download_dir.
+        """
         claimed = self._db.claim_for_download(limit=limit)
         downloaded = 0
         failed = 0
@@ -135,12 +141,13 @@ class Pipeline:
             bound = log.bind(video_id=row["id"], source=row["source"], external_id=row["external_id"])
             try:
                 video_url = self._resolve_video_url(row)
-                dest = self._download_path_for(row)
+                rel = self._rel_download_path(row)
+                dest = self._config.download_dir / rel
                 bound.info("download.start", url=video_url, dest=str(dest))
                 download(video_url=video_url, dest_path=dest, session=self._session)
-                self._db.mark_downloaded(row["id"], dest)
+                self._db.mark_downloaded(row["id"], str(rel))
                 downloaded += 1
-                bound.info("download.done", dest=str(dest))
+                bound.info("download.done", rel_path=str(rel))
             except Exception as exc:  # noqa: BLE001
                 bound.exception("download.failed")
                 self._db.mark_failure(
@@ -170,13 +177,21 @@ class Pipeline:
         for row in claimed:
             bound = log.bind(video_id=row["id"], external_id=row["external_id"])
             try:
-                out_dir = self._split_path_for(row)
-                bound.info("split.start", out_dir=str(out_dir))
+                # Resolve absolute paths from the relative paths in DB
+                video_abs = _resolve(self._config.download_dir, row["download_path"])
+                rel_chunk_dir = self._rel_chunk_dir(row)
+                chunk_dir_abs = self._config.audio_chunk_dir / rel_chunk_dir
+                bound.info("split.start", video=str(video_abs), out_dir=str(chunk_dir_abs))
                 chunks = extract_and_chunk(
-                    video_path=Path(row["download_path"]),
-                    out_dir=out_dir,
+                    video_path=video_abs,
+                    out_dir=chunk_dir_abs,
                     chunk_seconds=self._config.chunk_seconds,
                 )
+                # Rewrite each chunk's audio_path to be RELATIVE to audio_chunk_dir
+                # so the same DB row works from host and container.
+                for c in chunks:
+                    filename = Path(c["audio_path"]).name
+                    c["audio_path"] = str(rel_chunk_dir / filename)
                 self._db.insert_chunks_and_mark_split(row["id"], chunks)
                 bound.info("split.done", chunk_count=len(chunks))
                 succeeded += 1
@@ -208,7 +223,8 @@ class Pipeline:
         for chunk in claimed:
             bound = log.bind(chunk_id=chunk["id"], video_id=chunk["video_id"], chunk_index=chunk["chunk_index"])
             try:
-                text = self._transcriber.transcribe_chunk(Path(chunk["audio_path"]))
+                audio_abs = _resolve(self._config.audio_chunk_dir, chunk["audio_path"])
+                text = self._transcriber.transcribe_chunk(audio_abs)
                 self._db.mark_chunk_transcribed(chunk["id"], text)
                 succeeded += 1
                 bound.info("transcribe.done", chars=len(text))
@@ -240,10 +256,11 @@ class Pipeline:
             bound = log.bind(video_id=row["id"], external_id=row["external_id"])
             try:
                 chunks = self._db.list_chunks_for_video(row["id"])
-                dest = self._transcript_path_for(row)
-                merge_chunks(video_row=row, chunks=chunks, dest=dest)
-                self._db.mark_video_completed(row["id"], dest)
-                bound.info("merge.done", transcript=str(dest), chunk_count=len(chunks))
+                rel = self._rel_transcript_path(row)
+                dest_abs = self._config.transcript_dir / rel
+                merge_chunks(video_row=row, chunks=chunks, dest=dest_abs)
+                self._db.mark_video_completed(row["id"], str(rel))
+                bound.info("merge.done", transcript=str(dest_abs), chunk_count=len(chunks))
                 succeeded += 1
             except Exception as exc:  # noqa: BLE001
                 bound.exception("merge.failed")
@@ -278,22 +295,28 @@ class Pipeline:
             )
         return scraper.resolve_video_url(row["external_id"])
 
-    def _download_path_for(self, row) -> Path:
+    # All path helpers return RELATIVE paths. The pipeline joins them with
+    # the configured base directory at use time. Storing relative paths
+    # in the DB means the same row works from a Windows host, a Linux
+    # container, or wherever else MI_DOWNLOAD_DIR points.
+
+    def _rel_download_path(self, row) -> Path:
+        """e.g. PosixPath('house/HGOV-052026.mp4')"""
         safe = row["external_id"].replace("/", "_").replace("\\", "_")
         if not safe.lower().endswith(".mp4"):
             safe = safe + ".mp4"
-        return self._config.download_dir / row["source"] / safe
+        return Path(row["source"]) / safe
 
-    def _split_path_for(self, row) -> Path:
-        """One directory per video — `data/audio_chunks/<source>/<external_id>/`."""
-        return self._config.audio_chunk_dir / row["source"] / row["external_id"]
+    def _rel_chunk_dir(self, row) -> Path:
+        """One directory per video — `<source>/<external_id>/`."""
+        return Path(row["source"]) / row["external_id"]
 
-    def _transcript_path_for(self, row) -> Path:
-        """`data/transcripts/<source>/<external_id_without_mp4>.json`."""
+    def _rel_transcript_path(self, row) -> Path:
+        """`<source>/<external_id_without_mp4>.json`."""
         safe = row["external_id"]
         if safe.lower().endswith(".mp4"):
             safe = safe[:-4]
-        return self._config.transcript_dir / row["source"] / f"{safe}.json"
+        return Path(row["source"]) / f"{safe}.json"
 
 
 # ----------------------------------------------------------------------
@@ -308,3 +331,17 @@ def _backoff_seconds(retry_count: int) -> int:
     the next pipeline tick.
     """
     return min(60 * (2 ** retry_count), 3600)
+
+
+def _resolve(base: Path, stored: str) -> Path:
+    """Join a DB-stored relative path with its base directory.
+
+    Backward-compatible with legacy rows that stored absolute paths:
+    if `stored` is already absolute, return it unchanged. New rows
+    store relative paths and get joined with `base`.
+
+    Why an instance-free function: lots of test code constructs Pipeline
+    indirectly. A module-level helper keeps the tests' fixtures simple.
+    """
+    p = Path(stored)
+    return p if p.is_absolute() else base / p
