@@ -83,6 +83,7 @@ def test_title_preserves_human_readable_text(html: str) -> None:
 @pytest.mark.parametrize("href, expected", [
     ("/VideoArchivePlayer?video=HAGRI-022626.mp4", "HAGRI-022626.mp4"),
     ("/VideoArchivePlayer?video=HAPPR-042026-2.mp4", "HAPPR-042026-2.mp4"),
+    ("/VideoArchivePlayer?video=Session-051326.mp4", "Session-051326.mp4"),   # mixed-case prefix (full-floor)
     ("/VideoArchivePlayer", None),
     ("/SomethingElse?video=garbage", None),
     ("/VideoArchivePlayer?video=BAD_NAME.txt", None),
@@ -95,6 +96,7 @@ def test_filename_from_href(href: str, expected: str | None) -> None:
     ("HAGRI-022626.mp4", datetime(2026, 2, 26, tzinfo=timezone.utc)),
     ("HAPPR-011626.mp4", datetime(2026, 1, 16, tzinfo=timezone.utc)),
     ("HAPPR-042026-2.mp4", datetime(2026, 4, 20, tzinfo=timezone.utc)),
+    ("Session-051326.mp4", datetime(2026, 5, 13, tzinfo=timezone.utc)),       # mixed-case prefix
     ("WEIRD-999999.mp4", None),     # invalid date
 ])
 def test_date_from_filename(filename: str, expected: datetime | None) -> None:

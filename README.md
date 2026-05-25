@@ -83,11 +83,14 @@ py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 
-# One-off run
-py -3 -m src.main run-once
+# First time: create the schema + data directories
+py -3 -m src.main init-db
 
-# Long-running scheduled mode
-py -3 -m src.main serve
+# Run the discovery stage once (scrapes both sources, upserts new rows)
+py -3 -m src.main discover
+
+# Inspect the row counts by status
+py -3 -m src.main status
 ```
 
 ## Configuration
@@ -106,6 +109,55 @@ Defaults are sane for local development.
 | `MI_POLL_MINUTES` | `60` | Scheduler interval |
 | `MI_TRANSCRIBER` | `whisper_api` | `whisper_api` \| `local_whisper` \| `noop` |
 | `OPENAI_API_KEY` | — | Required when `MI_TRANSCRIBER=whisper_api` |
+| `MI_MAX_AGE_DAYS` | `30` | Discovery cutoff: skip videos older than this |
+| `MI_CHUNK_SECONDS` | `600` | Audio chunk length for transcription (10 min) |
+| `MI_ENABLE_HOUSE` | `1` | Set `0` to disable the House scraper |
+| `MI_ENABLE_SENATE` | `1` | Set `0` to disable the Senate scraper |
+
+## Scheduling
+
+The `discover` subcommand is designed to be run on a recurring schedule
+by the OS. The system uses `cron`-style scheduling (or its OS equivalent)
+because neither vendor publishes events — polling is the only option.
+
+### Windows Task Scheduler
+
+```powershell
+# One-off task that runs daily at 9 AM
+$Action  = New-ScheduledTaskAction -Execute "py.exe" `
+            -Argument "-3 -m src.main discover" `
+            -WorkingDirectory "C:\Users\jmich\Documents\mi_legislature_pipeline"
+$Trigger = New-ScheduledTaskTrigger -Daily -At 9am
+Register-ScheduledTask -TaskName "mi-legislature-discover" `
+            -Action $Action -Trigger $Trigger -RunLevel Highest
+```
+
+### Linux / macOS cron
+
+```cron
+# Run daily at 9:00 AM
+0 9 * * * cd /path/to/mi_legislature_pipeline && /usr/bin/python3 -m src.main discover >> data/logs/cron.log 2>&1
+```
+
+### Why this command + this cadence
+
+- `discover` is **idempotent** — it can be run a thousand times per day
+  without producing duplicates (`UNIQUE(source, external_id)` +
+  `INSERT ... ON CONFLICT DO NOTHING`). Re-running is safe.
+- The Michigan House publishes new videos within hours of a hearing;
+  Senate (Castus) is similar. Daily polling is the right cadence
+  for "ship videos shortly after they appear." Hourly is fine too;
+  the discovery call costs ~3 seconds and ~80 KB total.
+- Detection latency under this schedule: up to 24 hours. Acceptable
+  for hearing-video processing, which already lags the live event.
+
+## Operational commands
+
+```powershell
+py -3 -m src.main init-db    # Create schema + data dirs (idempotent)
+py -3 -m src.main discover   # Run all enabled scrapers; upsert new rows
+py -3 -m src.main status     # Print counts of rows per status
+```
 
 ## Why these decisions
 

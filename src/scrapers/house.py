@@ -40,9 +40,15 @@ log = logging.getLogger(__name__)
 ARCHIVE_URL = "https://house.mi.gov/VideoArchive"
 MP4_BASE = "https://www.house.mi.gov/ArchiveVideoFiles/"
 
-# Filename schema: H + committee code (2-6 alphanumerics) + '-' + MMDDYY + optional '-N' + .mp4
-# Examples: HAGRI-022626.mp4, HAPPR-042026-2.mp4
-_FILENAME_RE = re.compile(r"^[A-Z][A-Z0-9]{2,7}-(\d{6})(?:-\d+)?\.mp4$")
+# Filename schema: <prefix>-<MMDDYY>[-<N>].mp4
+#   prefix:  starts with a letter, then letters/digits/underscore (max 15)
+#   MMDDYY:  exactly 6 digits — the canonical date encoding
+#   -N:      optional suffix for multi-session days
+# Examples seen in the wild:
+#   HAGRI-022626.mp4       — committee hearings (uppercase committee code)
+#   HAPPR-042026-2.mp4     — multi-session day
+#   Session-051326.mp4     — full-floor session videos (mixed-case prefix)
+_FILENAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{1,15}-(\d{6})(?:-\d+)?\.mp4$")
 
 
 class HouseScraper:
@@ -93,10 +99,11 @@ def _parse_archive_html(html: str) -> List[VideoRecord]:
             href = anchor.get("href", "")
             filename = _filename_from_href(href)
             if not filename:
-                # Anchor pointed at the player but didn't carry a ?video= param.
-                # Skip; this would indicate vendor markup drift worth investigating
-                # but isn't a hard error — better to keep the rest of the page parsing.
-                log.warning("house: skipped anchor with no video param: %s", href)
+                # Either the anchor had no ?video= param, or the filename
+                # didn't match our schema. Either is vendor-drift worth
+                # noting (so we update _FILENAME_RE), but not a hard error
+                # — keep parsing the rest of the page.
+                log.warning("house: skipped anchor with unrecognized filename: href=%s", href)
                 continue
             published_at = _date_from_filename(filename)
             title = _normalize_text(anchor.get_text()) or filename
