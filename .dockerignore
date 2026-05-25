@@ -1,0 +1,45 @@
+# Keep the build context (and the resulting image) small.
+# Anything not needed to RUN the app should be excluded.
+
+# Version control + IDE
+.git/
+.github/
+.idea/
+.vscode/
+
+# Local environment
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local secrets — passed in at runtime via --env-file, never baked in.
+.env
+.env.local
+.env.example
+
+# Stateful data lives in a host-mounted volume, not in the image.
+data/
+
+# Investigation artifacts (probe JSON, Playwright captures) aren't
+# part of the running app.
+scripts/_probe/
+
+# Tests and fixtures — verified in dev (venv + pytest), not at runtime.
+# A separate test image could include them; the runtime image doesn't.
+tests/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.swp
+
+# Docs are useful for readers but not for the runtime
+docs/
+README.md
+*.md

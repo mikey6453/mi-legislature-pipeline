@@ -34,16 +34,32 @@ from typing import List
 
 import requests
 
-# Delegate TLS root-of-trust to the OS store. Important on Windows /
-# managed environments where the bundled `certifi` CA set can drift
-# from what the OS actually trusts. Best-effort: if `truststore` isn't
-# installed (e.g. on Python < 3.10 environments), requests falls back
-# to certifi automatically.
+# Load .env into os.environ BEFORE config.load_config() reads it.
+# Best-effort: if python-dotenv isn't installed or no .env exists, we
+# silently fall back to whatever's in the real process environment.
+# Production deployments (Docker, systemd, AWS, etc.) inject env vars
+# the normal way and don't need a .env file at all.
 try:
-    import truststore
-    truststore.inject_into_ssl()
+    from dotenv import load_dotenv
+    load_dotenv()
 except ImportError:
     pass
+
+# Delegate TLS root-of-trust to the OS store ONLY on Windows.
+# Why: certifi's bundle can drift from the Windows system store and
+# block legitimate hosts (e.g. house.mi.gov on some Python installs).
+# Linux + macOS ship a working CA bundle that requests/certifi uses
+# correctly out of the box, and on Linux truststore's global SSL patch
+# fights urllib3's internal patches and triggers infinite recursion
+# inside the requests stack — confirmed live during demo. Restrict to
+# Windows where the trade is unambiguously worth it.
+import sys
+if sys.platform == "win32":
+    try:
+        import truststore
+        truststore.inject_into_ssl()
+    except ImportError:
+        pass
 
 from .config import Config, load_config
 from .db import Database

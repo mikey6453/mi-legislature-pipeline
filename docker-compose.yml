@@ -1,0 +1,41 @@
+# docker-compose.yml — convenience wrapper for local Docker runs.
+#
+# All the magic lives in the Dockerfile + the CLI. This file just
+# bundles common flags (volumes, env file) so the day-to-day commands
+# are short.
+#
+# Usage:
+#   docker compose run --rm pipeline status
+#   docker compose run --rm pipeline discover
+#   docker compose run --rm pipeline run-once
+#
+#   # Long-running serve mode (interactive: Ctrl-C to stop):
+#   docker compose --profile serve up
+#
+# Why one service, not a cluster: the architecture is a single-process
+# modular monolith (see docs/architecture.md). Compose-with-many-services
+# would contradict the design we want to defend at the interview.
+
+services:
+  # --- One-shot CLI invocations (`compose run`) ---
+  # No `command:` here on purpose — `docker compose run` lets the caller
+  # pass the subcommand (`status`, `discover`, `run-once`, etc.).
+  pipeline:
+    build: .
+    image: mi-legislature:latest
+    env_file: .env       # Reads OPENAI_API_KEY, MI_TRANSCRIBER, etc.
+    volumes:
+      - ./data:/app/data # SQLite + downloads + transcripts survive across runs
+
+  # --- Long-running scheduler ---
+  # Started with `docker compose --profile serve up`. Same image, same
+  # config; just runs the APScheduler loop instead of a one-shot stage.
+  serve:
+    build: .
+    image: mi-legislature:latest
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+    command: ["serve"]
+    profiles: ["serve"]   # Skipped by default `compose up` to avoid surprises
+    restart: unless-stopped

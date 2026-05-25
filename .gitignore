@@ -8,9 +8,10 @@ venv/
 .mypy_cache/
 .ruff_cache/
 
-# Project data — never commit downloads, transcripts, DB, or logs
+# Project data — never commit downloads, transcripts, DB, logs, or audio chunks
 data/downloads/
 data/transcripts/
+data/audio_chunks/
 data/logs/
 data/*.db
 data/*.db-journal

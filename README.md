@@ -78,6 +78,46 @@ tests/
 
 ## Quickstart
 
+Two ways to run: **Docker** (recommended for anyone who just wants to use it)
+or **venv** (recommended if you're developing on it).
+
+### Docker
+
+The Dockerfile bundles `ffmpeg` + Python + all deps. The only host
+requirement is Docker.
+
+```powershell
+# 1) Provide secrets — copy the template and paste your OpenAI key
+copy .env.example .env
+# (edit .env, set OPENAI_API_KEY)
+
+# 2) Build the image (one-time, ~2 min the first time)
+docker build -t mi-legislature .
+
+# 3) Run any subcommand. `./data` is mounted so state persists across runs.
+docker run --rm -v "${PWD}/data:/app/data" --env-file .env mi-legislature init-db
+docker run --rm -v "${PWD}/data:/app/data" --env-file .env mi-legislature discover
+docker run --rm -v "${PWD}/data:/app/data" --env-file .env mi-legislature status
+
+# Or, with docker compose (less typing):
+docker compose run --rm pipeline status
+docker compose run --rm pipeline run-once
+
+# Long-running scheduler mode (Ctrl-C to stop):
+docker compose --profile serve up
+```
+
+> **Git Bash on Windows note:** the `/app/data` path inside the `-v` flag
+> gets mangled by MSYS path conversion. Either prefix with
+> `MSYS_NO_PATHCONV=1` and use `$(pwd -W)`, or — much easier — run the
+> docker commands from PowerShell where `${PWD}` works natively.
+> `docker compose` sidesteps the issue entirely.
+
+### venv (local development)
+
+Lighter for iteration; you'll need `ffmpeg` on PATH separately
+(`winget install ffmpeg` or `brew install ffmpeg`).
+
 ```powershell
 py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1

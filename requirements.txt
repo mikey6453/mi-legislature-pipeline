@@ -4,6 +4,8 @@ beautifulsoup4==4.12.3    # HTML parsing for the House static page
 lxml==5.3.0               # Faster parser backend for BeautifulSoup
 truststore==0.10.0        # Delegate TLS verification to the OS root store
                           # (Python's bundled certifi can drift from system CAs)
+python-dotenv==1.0.1      # Load .env into os.environ at startup. Tiny dep,
+                          # universally recognized; alternative is shell exports.
 
 # --- Resilience ---
 tenacity==9.0.0           # Declarative retry/backoff; replaces hand-rolled loops
