@@ -1,0 +1,73 @@
+[
+  {
+    "method": "POST",
+    "url": "https://m.stripe.com/6",
+    "status": 200,
+    "request_body": "JTdCJTIydjIlMjIlM0ExJTJDJTIyaWQlMjIlM0ElMjJiZjNjNWFmZDQwMDAzNTdjMjYzNTU1YTEzYTEwYmZkOCUyMiUyQyUyMnQlMjIlM0E5Ny42JTJDJTIydGFnJTIyJTNBJTIyJTI0bnBtX3BhY2thZ2VfdmVyc2lvbiUyMiUyQyUyMnNyYyUyMiUzQSUyMmpzJTIyJTJDJTIyYSUyMiUzQSU3QiUyMmElMjIlM0ElN0IlMjJ2JTIyJTNBJTIydHJ1ZSUyMiUyQyUyMnQlMjIlM0EwJTdEJTJDJTIyYiUyMiUzQSU3QiUyMnYlMjIlM0ElMjJmYWxzZSUyMiUyQyUyMnQlMjIlM0EwLjIlN0QlMkMlMjJjJTIyJTNBJTdCJTIydiUyMiUzQSUyMmVuLVVTJTIyJTJDJTIydCUyMiUzQTAuNSU3RCUyQyUyMmQlMjIlM0ElN0IlMjJ2JTIyJTNBJTIyV2luMzIlMjIlMkMlMjJ0JTIyJTNBMC4xJTdEJTJDJTIyZSUyMiUzQSU3QiUyMnYlMjIlM0ElMjIlMjIlMkMlMjJ0JTIyJTNBMC4zJTdEJTJDJTIyZiUyMiUzQSU3QiUyMnYlMjIlM0ElMjI4MDB3XzYwMGhfMjRkXzFyJTIyJTJDJTIydCUyMiUzQTAlN0QlMkMlMjJnJTIyJTNBJTdCJTIydiUyMiUzQSUyMi00JTIyJTJDJTIydCUyMiUzQTAlN0QlMkMlMjJoJTIyJTNBJTdCJTIydiUyMiUzQSUyMmZhbHNlJTIyJTJDJTIydCUyMiUzQTAlN0QlMkMlMjJpJTIyJTNBJTdCJTIydiUyMiUzQSUyMnNlc3Npb25TdG9yYWdlLWVuYWJsZWQlMkMlMjBsb2NhbFN0b3JhZ2UtZW5hYmxlZCUyMiUyQyUyMnQlMjIlM0ExLjUlN0QlMkMlMjJqJTIyJTNBJTdCJTIydiUyMiUzQSUyMjAxMDAxMDAxMDExMTExMTExMDAxMTExMDExMTExMTExMDExMTAwMTAxMTAxMTExMTAxMTExMTElMjIlMkMlMjJ0JTIyJTNBOTQuMiUyQyUyMmF0JTIyJTNBNTYuOCU3RCUyQyUyMmslMjIlM0ElN0IlMjJ2JTIyJTNBJTIyJTIyJTJDJTIydCUyMiUzQTAuMSU3RCUyQyUyMmwlMjIlM0ElN0IlMjJ2JTIyJTNBJTIyTW96aWxsYSUyRjUuMCUyMChXaW5kb3dzJTIwTlQlMjAxMC4wJTNCJTIwV2luNjQlM0IlMjB4NjQpJTIwQXBwbGVXZWJLaXQlMkY1MzcuMzYlMjAoS0hUTUwlMkMlMjBsaWtlJTIwR2Vja28pJTIwSGVhZGxlc3NDaHJvbWUlMkYxNDguMC43Nzc4Ljk2JTIwU2FmYXJpJTJGNTM3LjM2JTIyJTJDJTIydCUyMiUzQTAlN0QlMkMlMjJtJTIyJTNBJTdCJTIydiUyMiUzQSUyMiUyMiUyQyUyMnQlMjIlM0EwJTdEJTJDJTIybiUyMiUzQSU3QiUyMnYlMjIlM0ElMjJmYWxzZSUyMiUyQyUyMnQlMjIlM0EzNy45JTJDJTIyYXQlMjIlM0EwLjYlN0QlMkMlMjJvJTIyJTNBJTdCJTIydiUyMiUzQSUyMmI3ZGMzMjFlMThkYTVhNzA2YTRiNzEwNmZmODY5MjI3JTIyJTJDJTIydCUyMiUzQTIzLjElN0QlN0QlMkMlMjJiJTIyJTNBJTdCJTIyYSUyMiUzQSUyMmh0dHBzJTNBJTJGJTJGZjB4SW9NMnNvNFhKRTJmdzBJZ3BDV1gtWHVxOV9na1RocmtnekFLa0lsOC4ySEFrRDlZQVA4Y09HdzlsY0NmZTRCUzI1NlZqa2FsSS1JY3lPQVFaNVh3Lm1Ga1h4M2Jic1hBTUdPNW9nZDhBR3lsTkNuZjQ0RDNvcWI2cnZ6d0tWeUUlMkY5NzQzOGk5LUVITkt3Yl9tbGFkRGctUk5ndlY1OUlpVjQxQlljYVhxdngwJTJGZkZ4OXZqbEplT0pyNVJvclhsNklMUWRBYW1ZelpaTWFZVHJnZXljUG9sMCUyRiUzRmpJSU4yRnFtY0h1MUIxRWNSa3lUSEMwbUxLMzZ0Y0tWM2M1RWJESG55SEUlM0RrQk5iZERiSVRCN2JBOS03V0l3Mjd6cGx1TFZSM1JSbk9ham1kbXN2ZGhZJTIyJTJDJTIyYiUyMiUzQSUyMmh0dHBzJTNBJTJGJTJGZjB4SW9NMnNvNFhKRTJmdzBJZ3BDV1gtWHVxOV9na1RocmtnekFLa0lsOC4ySEFrRDlZQVA4Y09HdzlsY0NmZTRCUzI1NlZqa2FsSS1JY3lPQVFaNVh3Lm1Ga1h4M2Jic1hBTUdPNW9nZDhBR3lsTkNuZjQ0RDNvcWI2cnZ6d0tWeUUlMkY5NzQzOGk5LUVITkt3Yl9tbGFkRGctUk5ndlY1OUlpVjQxQlljYVhxdngwJTJGZkZ4OXZqbEplT0pyNVJvclhsNklMUWRBYW1ZelpaTWFZVHJnZXljUG9sMCUyRiUzRmpJSU4yRnFtY0h1MUIxRWNSa3lUSEMwbUxLMzZ0Y0tWM2M1RWJESG55SEUlM0RrQk5iZERiSVRCN2JBOS03V0l3Mjd6cGx1TFZSM1JSbk9ham1kbXN2ZGhZJTIyJTJDJTIyYyUyMiUzQSUyMkNwN2tmcTNqdDQ5dFNpUnJ5WEt0SWxqLWFkQWd3M2U2MER5TGYtUFJmTk0lMjIlMkMlMjJkJTIyJTNBJTIyTkElMjIlMkMlMjJlJTIyJTNBJTIyTkElMjIlMkMlMjJmJTIyJTNBZmFsc2UlMkMlMjJnJTIyJTNBdHJ1ZSUyQyUyMmglMjIlM0F0cnVlJTJDJTIyaSUyMiUzQSU1QiUyMmxvY2F0aW9uJTIyJTVEJTJDJTIyaiUyMiUzQSU1QiU1RCUyQyUyMm4lMjIlM0EyODElMkMlMjJ1JTIyJTNBJTIyY2xvdWQuY2FzdHVzLnR2JTIyJTJDJTIydiUyMiUzQSUyMmNsb3VkLmNhc3R1cy50diUyMiUyQyUyMnclMjIlM0ElMjIxNzc5NjY1NDcxMzY5JTNBZWQwNjYyYjZkNDVkZDBjMzMzZTg4NmJlMDY4ZWM4MGM4ODFiZDFiMjUyYTc1OWYyNzAxZGY0MDA3MmQ4YmYxMiUyMiU3RCUyQyUyMmglMjIlM0ElMjIyM2YxOGFhZGM0MmNiZWVmZTIwYSUyMiU3RA==",
+    "request_headers": {
+      "referer": "https://m.stripe.network/",
+      "content-type": "text/plain;charset=UTF-8"
+    },
+    "response_preview": "{\"muid\":\"1bbc86f1-0946-40d5-81bb-4785463e79d18c99aa\",\"guid\":\"8a8c761c-09e5-4f71-a754-d7b002d249ae1b582b\",\"sid\":\"db8223ee-eb09-44ac-a82e-55f79b3287b75d32ab\"}"
+  },
+  {
+    "method": "GET",
+    "url": "https://837sc3bew0.execute-api.us-west-2.amazonaws.com/misenate",
+    "status": 409,
+    "request_body": "",
+    "request_headers": {
+      "referer": "https://cloud.castus.tv/"
+    },
+    "response_preview": "Operation `configs.findOne()` buffering timed out after 2000ms"
+  },
+  {
+    "method": "GET",
+    "url": "https://837sc3bew0.execute-api.us-west-2.amazonaws.com/misenate",
+    "status": 409,
+    "request_body": "",
+    "request_headers": {
+      "referer": "https://cloud.castus.tv/"
+    },
+    "response_preview": "Operation `configs.findOne()` buffering timed out after 2000ms"
+  },
+  {
+    "method": "GET",
+    "url": "https://837sc3bew0.execute-api.us-west-2.amazonaws.com/misenate",
+    "status": 409,
+    "request_body": "",
+    "request_headers": {
+      "referer": "https://cloud.castus.tv/"
+    },
+    "response_preview": "Operation `configs.findOne()` buffering timed out after 2000ms"
+  },
+  {
+    "method": "GET",
+    "url": "https://837sc3bew0.execute-api.us-west-2.amazonaws.com/misenate",
+    "status": 409,
+    "request_body": "",
+    "request_headers": {
+      "referer": "https://cloud.castus.tv/"
+    },
+    "response_preview": "Operation `configs.findOne()` buffering timed out after 2000ms"
+  },
+  {
+    "method": "GET",
+    "url": "https://837sc3bew0.execute-api.us-west-2.amazonaws.com/misenate",
+    "status": 409,
+    "request_body": "",
+    "request_headers": {
+      "referer": "https://cloud.castus.tv/"
+    },
+    "response_preview": "Operation `configs.findOne()` buffering timed out after 2000ms"
+  },
+  {
+    "method": "GET",
+    "url": "https://837sc3bew0.execute-api.us-west-2.amazonaws.com/misenate",
+    "status": 409,
+    "request_body": "",
+    "request_headers": {
+      "referer": "https://cloud.castus.tv/"
+    },
+    "response_preview": "Operation `configs.findOne()` buffering timed out after 2000ms"
+  }
+]
