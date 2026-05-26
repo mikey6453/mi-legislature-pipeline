@@ -154,8 +154,6 @@ def make_transcriber(name: str, *, api_key: Optional[str] = None) -> Transcriber
         return NoopTranscriber()
     if name == "whisper_api":
         return WhisperApiTranscriber(api_key=api_key or "")
-    if name == "local_whisper":
-        raise NotImplementedError("local_whisper backend not implemented in MVP")
     raise ValueError(f"unknown transcriber: {name!r}")
 
 

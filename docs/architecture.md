@@ -275,7 +275,6 @@ machine already supports.
 | `requests` | Stdlib-adjacent HTTP. Every Python engineer reads it on sight. | `httpx` — right call if we were async; we're not |
 | `beautifulsoup4` + `lxml` | HTML parsing for the House static page. lxml is the parser backend. | Regex on HTML — fragile against vendor markup drift |
 | `tenacity` | Declarative retry/backoff. Replaces hand-rolled retry loops. | Hand-rolled `for _ in range(5): try: ...` — works but auditing 5 instances is more work than auditing one library |
-| `APScheduler` | In-process cron equivalent for `serve` mode. Optional — cron is the recommended deploy path. | `time.sleep(N)` in a loop — no misfire grace, no clean shutdown |
 | `structlog` | Structured logs (JSON in prod, console in dev) sharing one event schema. | stdlib `logging` with `%`-format strings — greppable but not parseable |
 | `openai` | Whisper API client. | Hand-rolled multipart upload — `openai` does it correctly, we'd reimplement the same code worse |
 | `python-dotenv` | Loads `.env` into `os.environ` at startup. Best-effort import; optional. | Shell exports — works but the `.env` pattern is universally recognized |
@@ -340,13 +339,13 @@ py -3 -m src.main split          # ffmpeg extract + chunk audio
 py -3 -m src.main transcribe     # per-chunk Whisper API
 py -3 -m src.main merge          # finalize transcript JSON
 py -3 -m src.main run-once       # all five stages, in order
-py -3 -m src.main serve          # APScheduler loop (alternative to cron)
 py -3 -m src.main recover        # demote stuck transient rows
 py -3 -m src.main status         # row counts by status
 ```
 
-`run-once` is the entry point cron should call. `serve` is for demos
-and environments where a long-running process is preferable.
+`run-once` is the entry point cron should call. Each tick is a fresh
+Python process — crash-safe by construction. Scheduling itself is an
+OS concern (cron, Windows Task Scheduler, systemd timer, CI cron).
 
 ## Scaling from Michigan to 50 states
 
@@ -411,7 +410,6 @@ Out of MVP scope but explicitly designed for.
 | `src/audio.py` | One ffmpeg subprocess: extract mono 16 kHz AAC + segment at chunk-second boundaries. |
 | `src/transcriber.py` | `Transcriber` protocol; Whisper API + Noop backends; `merge_chunks` atomic write. |
 | `src/pipeline.py` | Five stage methods + `run_once`. Owns relative-to-absolute path translation. |
-| `src/scheduler.py` | APScheduler wrapper. Optional. Not used in cron deployments. |
 | `src/main.py` | argparse CLI. `.env` loading + Windows-only truststore injection at top. |
 
 ## Anticipated interview questions

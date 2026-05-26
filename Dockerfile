@@ -97,6 +97,6 @@ ENV MI_DB_PATH=/app/data/videos.db \
 # Examples:
 #   docker run --rm -v ./data:/app/data --env-file .env mi-legislature status
 #   docker run --rm -v ./data:/app/data --env-file .env mi-legislature run-once
-#   docker run --rm -v ./data:/app/data --env-file .env mi-legislature serve
+# For scheduled runs, point cron / Task Scheduler at `docker run ... run-once`.
 ENTRYPOINT ["python", "-m", "src.main"]
 CMD ["run-once"]

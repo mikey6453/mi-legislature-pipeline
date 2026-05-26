@@ -22,8 +22,7 @@ Why argparse and not Click or Typer:
 - A reader can audit this file in one screen with no extra imports.
 
 Scheduling lives outside this process (Windows Task Scheduler, cron,
-or `serve` mode once we add APScheduler). This file is the COMMAND
-that gets scheduled.
+systemd timers, etc.). This file is the COMMAND that gets scheduled.
 """
 
 from __future__ import annotations
@@ -185,26 +184,13 @@ def cmd_run_once(_args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_serve(_args: argparse.Namespace) -> int:
-    """Long-running scheduler loop. Use cron for production deployments;
-    this is for demos and dev. Lazy-imports APScheduler so the rest of
-    the CLI doesn't pay the import cost if you never run `serve`.
-    """
-    config, db = _bootstrap()
-    log = get_logger(__name__)
-    pipeline = _build_pipeline(config, db)
-    from .scheduler import serve as run_serve  # local import (lazy dep)
-    log.info("serve.starting", poll_minutes=config.poll_minutes)
-    run_serve(pipeline.run_once, poll_minutes=config.poll_minutes)
-    return 0
-
-
 def cmd_recover(args: argparse.Namespace) -> int:
     """Demote any rows stuck in transient states (DOWNLOADING/SPLITTING/
     MERGING/chunk-TRANSCRIBING) whose updated_at is older than --minutes.
 
-    Run at startup of `serve` mode, or manually when you know a previous
-    run was killed.
+    `run-once` already calls `recover_stuck` at the top of each tick;
+    this subcommand is for manual ops use when you know a previous run
+    was killed and want to recover without waiting for the next tick.
     """
     config, db = _bootstrap()
     log = get_logger(__name__)
@@ -261,11 +247,6 @@ def _build_parser() -> argparse.ArgumentParser:
         "run-once",
         help="Run all five stages once (the command cron should call).",
     ).set_defaults(func=cmd_run_once)
-
-    subparsers.add_parser(
-        "serve",
-        help="Long-running scheduler loop (in-process, APScheduler).",
-    ).set_defaults(func=cmd_serve)
 
     recover = subparsers.add_parser("recover", help="Demote rows stuck in transient states.")
     recover.add_argument("--minutes", type=int, default=60, help="Rows untouched for this many minutes are demoted.")

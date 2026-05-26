@@ -10,10 +10,8 @@ python-dotenv==1.0.1      # Load .env into os.environ at startup. Tiny dep,
 # --- Resilience ---
 tenacity==9.0.0           # Declarative retry/backoff; replaces hand-rolled loops
 
-# --- Scheduling ---
-# APScheduler keeps scheduling in-process so the whole system is one binary.
-# Cron is a valid alternative and we keep the scheduler optional.
-APScheduler==3.10.4
+# Scheduling is OS-level (cron / Task Scheduler / systemd timers); no
+# in-process scheduler is needed — every tick is `py -3 -m src.main run-once`.
 
 # --- Transcription ---
 # The transcriber abstracts the provider; we ship two backends and switch by config.

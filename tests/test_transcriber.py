@@ -38,8 +38,6 @@ def test_noop_transcriber_returns_placeholder(tmp_path: Path) -> None:
 def test_make_transcriber_factory() -> None:
     assert isinstance(make_transcriber("noop"), NoopTranscriber)
     assert isinstance(make_transcriber("whisper_api", api_key="sk-test"), WhisperApiTranscriber)
-    with pytest.raises(NotImplementedError):
-        make_transcriber("local_whisper")
     with pytest.raises(ValueError):
         make_transcriber("nonsense")
 

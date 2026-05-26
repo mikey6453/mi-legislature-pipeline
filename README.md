@@ -6,12 +6,13 @@ through logging, retries, and resumable state.
 
 ## Architecture (one paragraph)
 
-A **single-process modular monolith** in Python. A scheduler triggers a
-pipeline that walks five stages — discover, persist, download, transcribe,
-finalize — each guarded by an explicit state transition in SQLite. SQLite is
-the only source of truth for what we've seen and what we've done. Every stage
-is independently re-runnable; running the pipeline ten times in a row produces
-the same result as running it once.
+A **single-process modular monolith** in Python. OS-level cron (or
+Windows Task Scheduler) triggers a pipeline that walks five stages —
+discover, download, split, transcribe, merge — each guarded by an
+explicit state transition in SQLite. SQLite is the only source of
+truth for what we've seen and what we've done. Every stage is
+independently re-runnable; running the pipeline ten times in a row
+produces the same result as running it once.
 
 ## Source strategy
 
@@ -29,12 +30,15 @@ for the reverse-engineered call sequences. Playwright lives only in
 ## Status state machine
 
 ```
-discovered -> downloading -> downloaded -> transcribing -> completed
-     \           \              \              \
-      \-> failed_retryable <-----+--------------+ (any stage)
+discovered -> downloading -> downloaded -> splitting -> split -> merging -> completed
+     \           \              \             \           \         \
+      \-> failed_retryable <----+--------------+-----------+---------+ (any stage)
                 |
                 +-> failed_permanent (after MAX_RETRIES)
 ```
+
+Chunks (children of `split` videos) run a parallel sub-state machine:
+`pending -> transcribing -> completed` (with the same failure transitions).
 
 Every transition is `UPDATE ... WHERE id = ? AND status = ?` — the `AND
 status = ?` is an optimistic lock that makes the pipeline safe under any
@@ -53,23 +57,24 @@ re-entry pattern.
 
 ```
 src/
-  main.py               CLI entry point
-  config.py             Env-driven config; one source of truth
-  db.py                 Connection + schema + query helpers
+  main.py               argparse CLI entry point
+  config.py             Env-driven config; one immutable Config dataclass
+  db.py                 SQLite connection + schema + every SQL statement
   models.py             VideoRecord dataclass + Status enum
-  scheduler.py          APScheduler wrapper (optional)
-  pipeline.py           Orchestrates discover -> download -> transcribe
-  downloader.py         Atomic streaming download
-  transcriber.py        Whisper API / local Whisper
+  pipeline.py           Orchestrates the 5 stages
+  downloader.py         Atomic, range-resumable streaming download
+  audio.py              ffmpeg audio extraction + chunking
+  transcriber.py        Whisper API + Noop + merge_chunks
   logging_setup.py      structlog config
   scrapers/
     base.py             Scraper protocol
     house.py            Michigan House (requests + BeautifulSoup)
-    senate.py           Michigan Senate (Playwright)
+    senate.py           Michigan Senate (Castus JSON API)
 
 data/
   videos.db             SQLite (created on first run)
   downloads/            *.mp4 files
+  audio_chunks/         per-video *.m4a chunks
   transcripts/          *.json transcripts
   logs/                 Rotating log files
 
@@ -102,9 +107,6 @@ docker run --rm -v "${PWD}/data:/app/data" --env-file .env mi-legislature status
 # Or, with docker compose (less typing):
 docker compose run --rm pipeline status
 docker compose run --rm pipeline run-once
-
-# Long-running scheduler mode (Ctrl-C to stop):
-docker compose --profile serve up
 ```
 
 > **Git Bash on Windows note:** the `/app/data` path inside the `-v` flag
@@ -146,8 +148,7 @@ Defaults are sane for local development.
 | `MI_LOG_DIR` | `data/logs` | Where logs land |
 | `MI_LOG_FORMAT` | `console` | `console` or `json` |
 | `MI_MAX_RETRIES` | `5` | Permanent failure threshold |
-| `MI_POLL_MINUTES` | `60` | Scheduler interval |
-| `MI_TRANSCRIBER` | `whisper_api` | `whisper_api` \| `local_whisper` \| `noop` |
+| `MI_TRANSCRIBER` | `whisper_api` | `whisper_api` \| `noop` |
 | `OPENAI_API_KEY` | — | Required when `MI_TRANSCRIBER=whisper_api` |
 | `MI_MAX_AGE_DAYS` | `30` | Discovery cutoff: skip videos older than this |
 | `MI_CHUNK_SECONDS` | `600` | Audio chunk length for transcription (10 min) |

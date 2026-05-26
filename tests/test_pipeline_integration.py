@@ -113,14 +113,12 @@ def config(tmp_path: Path) -> Config:
         audio_chunk_dir=tmp_path / "chunks",
         log_dir=tmp_path / "logs",
         max_retries=3,
-        poll_minutes=60,
         max_age_days=30,
         chunk_seconds=5,            # 8-sec video / 5-sec chunks = 2 chunks
         log_format="console",
         log_level="WARNING",        # quiet during tests
         transcriber="noop",
         openai_api_key=None,
-        whisper_model="base",
         user_agent="pipeline-integration-test/0.1",
         http_timeout_seconds=10,
         enable_house=True,

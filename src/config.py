@@ -51,7 +51,6 @@ class Config:
 
     # --- Operational knobs ---
     max_retries: int
-    poll_minutes: int
     max_age_days: int                # Discovery cutoff: ignore videos older than this
     chunk_seconds: int               # Audio chunk length for transcription (default 600 = 10 min)
 
@@ -60,9 +59,8 @@ class Config:
     log_level: str   # 'DEBUG' | 'INFO' | 'WARNING' | 'ERROR'
 
     # --- Transcription ---
-    transcriber: str            # 'whisper_api' | 'local_whisper' | 'noop'
+    transcriber: str            # 'whisper_api' | 'noop'
     openai_api_key: Optional[str]
-    whisper_model: str          # only used by local_whisper, e.g. 'base'
 
     # --- HTTP ---
     user_agent: str
@@ -96,14 +94,12 @@ def load_config() -> Config:
         audio_chunk_dir=_env_path("MI_AUDIO_CHUNK_DIR", "data/audio_chunks"),
         log_dir=_env_path("MI_LOG_DIR", "data/logs"),
         max_retries=_env_int("MI_MAX_RETRIES", 5),
-        poll_minutes=_env_int("MI_POLL_MINUTES", 60),
         max_age_days=_env_int("MI_MAX_AGE_DAYS", 30),
         chunk_seconds=_env_int("MI_CHUNK_SECONDS", 600),
         log_format=os.environ.get("MI_LOG_FORMAT", "console"),
         log_level=os.environ.get("MI_LOG_LEVEL", "INFO"),
         transcriber=os.environ.get("MI_TRANSCRIBER", "whisper_api"),
         openai_api_key=os.environ.get("OPENAI_API_KEY"),
-        whisper_model=os.environ.get("MI_WHISPER_MODEL", "base"),
         user_agent=os.environ.get(
             "MI_USER_AGENT",
             "MI-Legislature-Pipeline/0.1 (+research; contact: j.michael.park@gmail.com)",
